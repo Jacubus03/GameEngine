@@ -16,6 +16,7 @@
 #include "GameEngine/ImGui/ImGuiLayer.h"
 
 // Renderer
+#include "GameEngine/Renderer/AssetCache.h"
 #include "GameEngine/Renderer/Buffer.h"
 #include "GameEngine/Renderer/Framebuffer.h"
 #include "GameEngine/Renderer/MeshData.h"

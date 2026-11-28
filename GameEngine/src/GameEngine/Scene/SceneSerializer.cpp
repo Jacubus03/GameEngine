@@ -1,7 +1,7 @@
 #include "SceneSerializer.h"
 
 #include "GameEngine/Core/Log.h"
-#include "GameEngine/Renderer/MeshData.h"
+#include "GameEngine/Renderer/AssetCache.h"
 #include "GameEngine/Scene/Camera/Camera.h"
 #include "GameEngine/Scripting/Script.h"
 #include "GameEngine/Scripting/ScriptRegistry.h"
@@ -207,10 +207,8 @@ namespace GameEngine
 			}
 			else if (key == "Mesh")
 			{
-				auto data = MeshFactory::CreateFromSource(value);
-
-				if (data)
-					current->meshRenderer = MeshRenderer{ Mesh::Create(*data), Material{}, value };
+				if (Ref<Mesh> mesh = AssetCache::GetMesh(value))
+					current->meshRenderer = MeshRenderer{ mesh, Material{}, value };
 				else
 					GE_LOG_CORE_WARN("Scene: could not load mesh {0}", value);
 			}
@@ -232,7 +230,7 @@ namespace GameEngine
 			{
 				if (current->meshRenderer && std::filesystem::exists(value))
 				{
-					current->meshRenderer->material.Texture = Texture2D::Create(value);
+					current->meshRenderer->material.Texture = AssetCache::GetTexture(value);
 					current->meshRenderer->material.TexturePath = value;
 				}
 				else if (current->meshRenderer)

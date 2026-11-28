@@ -1,6 +1,6 @@
 GameEngineScene 1
-CameraPosition 1.45151865 2.60466576 4.34422112
-CameraRotation -26.1081505 27.8987389 0.000125871826
+CameraPosition 0.532071531 2.15080762 3.15155959
+CameraRotation -22.008688 31.9989014 0.000105901308
 LightPosition 1.25 15.5500002 4.69999981
 LightColor 1 1 1
 LightAmbient 0.26699999
@@ -29,3 +29,4 @@ Rotation 0 0 0
 Scale 1 1 1
 Mesh cube
 Material 0.800000012 0.800000012 0.800000012 0.5 32 1
+Texture Assets/Textures/Tile_06-512x512.png

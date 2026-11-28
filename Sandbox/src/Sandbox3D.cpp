@@ -202,17 +202,14 @@ void Sandbox3D::OnImGuiRender()
 
 GameEngine::Object* Sandbox3D::AddMeshObject(const std::string& name, const std::string& source, const glm::vec3& position)
 {
-    auto data = GameEngine::MeshFactory::CreateFromSource(source);
+    GameEngine::Ref<GameEngine::Mesh> mesh = GameEngine::AssetCache::GetMesh(source);
 
-    if (!data)
-    {
-        GE_LOG_ERROR("Could not load mesh {0}", source);
+    if (!mesh)
         return nullptr;
-    }
 
     GameEngine::Object& object = m_Scene.CreateObject(name);
     object.transform.SetPosition(position);
-    object.meshRenderer = GameEngine::MeshRenderer{ GameEngine::Mesh::Create(*data), GameEngine::Material{}, source };
+    object.meshRenderer = GameEngine::MeshRenderer{ mesh, GameEngine::Material{}, source };
 
     return &object;
 }
@@ -259,7 +256,7 @@ void Sandbox3D::HandleAssetDrop(const std::string& path)
 
         GameEngine::Material& material = m_SelectedObject->meshRenderer->material;
 
-        material.Texture = GameEngine::Texture2D::Create(path);
+        material.Texture = GameEngine::AssetCache::GetTexture(path);
         material.TexturePath = path;
     }
 }
@@ -323,6 +320,10 @@ void Sandbox3D::DrawMeshPanel()
     ImGui::RadioButton("UV", &m_MeshView, 1);
     ImGui::SameLine();
     ImGui::RadioButton("Lit", &m_MeshView, 2);
+
+    ImGui::Separator();
+
+    ImGui::Text("Loaded: %u meshes, %u textures", GameEngine::AssetCache::GetLoadedMeshCount(), GameEngine::AssetCache::GetLoadedTextureCount());
 
     ImGui::Separator();
 
