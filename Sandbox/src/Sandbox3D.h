@@ -40,7 +40,7 @@ private:
     void SaveScene(const std::string& path);
     void LoadScene(const std::string& path);
     void OnSceneReplaced();
-    GameEngine::Object* FindObjectByTag(const std::string& tag);
+    glm::vec3 GetSpawnPosition() const;
 
     GameEngine::Object* AddMeshObject(const std::string& name, const std::string& source, const glm::vec3& position);
 
@@ -53,9 +53,6 @@ private:
 
 private:
     GameEngine::ShaderLibrary m_ShaderLibrary;
-
-    GameEngine::Ref<GameEngine::VertexArray> m_TriangleVA;
-    GameEngine::Ref<GameEngine::VertexArray> m_SquareVA;
 
     GameEngine::Ref<GameEngine::Texture2D> m_ErrorTexture;
 
@@ -71,8 +68,6 @@ private:
 #endif
 
     GameEngine::Scene m_Scene;
-    GameEngine::Object* m_Square = nullptr;
-    GameEngine::Object* m_Triangle = nullptr;
 
     int m_MeshView = 2;
 

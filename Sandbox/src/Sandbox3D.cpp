@@ -48,94 +48,15 @@ void Sandbox3D::OnAttach()
     m_Camera->transform.SetPosition(glm::vec3(0.0f, 0.0f, 3.0f));
     m_CameraController = GameEngine::Ref<GameEngine::SceneCameraController>(new GameEngine::SceneCameraController(*m_Camera));
 
-    m_Square = &m_Scene.CreateObject("Square");
-    m_Square->transform.SetPosition({ 0.0f, -0.3f, -1.0f });
-    m_Square->transform.SetRotation({ 0.0f, 0.0f, 45.0f });
-    m_Square->transform.SetScale({ 1.0f, 1.0f, 1.0f });
-    m_Square->tag = "Square";
-
-    m_Triangle = &m_Scene.CreateObject("Triangle");
-    m_Triangle->tag = "Triangle";
-
-    // Triangle
-    m_TriangleVA.reset(GameEngine::VertexArray::Create());
-
-    float triangleVertices[] = {
-        // Position                 Color
-          -0.5f, -0.5f, 0.0f,       1.0f, 0.0f, 0.0f, 1.0f,
-           0.5f, -0.5f, 0.0f,       0.0f, 1.0f, 0.0f, 1.0f,
-           0.0f,  0.5f, 0.0f,       0.0f, 0.0f, 1.0f, 1.0f
-    };
-
-    GameEngine::Ref<GameEngine::VertexBuffer> triangleVB(GameEngine::VertexBuffer::Create(triangleVertices));
-
-    GameEngine::BufferLayout triangleLayout = {
-        { GameEngine::ShaderDataType::Float3, "a_Position" },
-        { GameEngine::ShaderDataType::Float4, "a_Color" }
-    };
-
-    triangleVB->SetLayout(triangleLayout);
-    m_TriangleVA->AddVertexBuffer(triangleVB);
-
-    uint32_t triangleIndices[] = { 0, 1, 2 };
-
-    GameEngine::Ref<GameEngine::IndexBuffer> triangleIB(GameEngine::IndexBuffer::Create(triangleIndices));
-
-    m_TriangleVA->SetIndexBuffer(triangleIB);
-
-    // Square
-    m_SquareVA.reset(GameEngine::VertexArray::Create());
-
-    float squareVertices[] = {
-        // Position                   TexCoord
-          -0.75f, -0.75f, 0.0f,       0.0f, 0.0f,
-           0.75f, -0.75f, 0.0f,       1.0f, 0.0f,
-           0.75f,  0.75f, 0.0f,       1.0f, 1.0f,
-          -0.75f,  0.75f, 0.0f,       0.0f, 1.0f
-    };
-
-    GameEngine::Ref<GameEngine::VertexBuffer> squareVB(GameEngine::VertexBuffer::Create(squareVertices));
-
-    GameEngine::BufferLayout squareLayout = {
-        { GameEngine::ShaderDataType::Float3, "a_Position" },
-        { GameEngine::ShaderDataType::Float2, "a_TexCoord" }
-    };
-
-    squareVB->SetLayout(squareLayout);
-    m_SquareVA->AddVertexBuffer(squareVB);
-
-    uint32_t squareIndices[] = {
-        0, 1, 2,
-        2, 3, 0
-    };
-
-    GameEngine::Ref<GameEngine::IndexBuffer> squareIB(GameEngine::IndexBuffer::Create(squareIndices));
-
-    m_SquareVA->SetIndexBuffer(squareIB);
-
     // Shaders
-    m_ShaderLibrary.Load("Assets/Shaders/VertexColor.glsl");
-    m_ShaderLibrary.Load("Assets/Shaders/FlatColor.glsl");
     m_ShaderLibrary.Load("Assets/Shaders/MeshDebug.glsl");
     auto blinnPhongShader = m_ShaderLibrary.Load("Assets/Shaders/BlinnPhong.glsl");
-
-    auto textureShader = m_ShaderLibrary.Load("Assets/Shaders/Texture.glsl");
 
     // Texture
     m_ErrorTexture = GameEngine::Texture2D::Create("Assets/Textures/error_texture.png");
 
-    textureShader->Bind();
-    textureShader->SetInt("u_Texture", 0);
-
     blinnPhongShader->Bind();
     blinnPhongShader->SetInt("u_Texture", 0);
-
-    // Meshes
-    AddMeshObject("Cube", "cube", { -1.5f, 0.0f, 0.0f });
-    AddMeshObject("Sphere", "sphere", { 1.5f, 0.0f, 0.0f });
-
-    if (GameEngine::Object* torus = AddMeshObject("Torus", "Assets/Models/torus.obj", { 0.0f, 1.0f, -0.5f }))
-        torus->transform.SetRotation({ 60.0f, 30.0f, 0.0f });
 
     // The built game has startup.txt, it opens the scene and plays it
     std::ifstream startupFile("startup.txt");
@@ -223,18 +144,6 @@ void Sandbox3D::OnUpdate(GameEngine::Timestep deltaTime)
 
     GameEngine::Renderer::BeginScene(m_Camera);
 
-    auto vertexColorShader = m_ShaderLibrary.Get("VertexColor");
-    auto flatColorShader = m_ShaderLibrary.Get("FlatColor");
-    auto textureShader = m_ShaderLibrary.Get("Texture");
-
-    flatColorShader->Bind();
-    flatColorShader->SetFloat3("u_Color", glm::vec3(0.9f));
-
-    m_ErrorTexture->Bind();
-
-    if (m_Square) GameEngine::Renderer::Submit(m_SquareVA, textureShader, m_Square->transform.GetGlobalTransformMatrix());
-    if (m_Triangle) GameEngine::Renderer::Submit(m_TriangleVA, vertexColorShader, m_Triangle->transform.GetGlobalTransformMatrix());
-
     auto meshShader = m_ShaderLibrary.Get(m_MeshView == 2 ? "BlinnPhong" : "MeshDebug");
 
     meshShader->Bind();
@@ -317,11 +226,7 @@ void Sandbox3D::HandleAssetDrop(const std::string& path)
 
     if (extension == ".obj")
     {
-        // In front of the camera
-        const glm::vec3 position = m_Camera->transform.GetGlobalPosition()
-            + m_Camera->transform.GetGlobalRotationQuaternion() * glm::vec3(0.0f, 0.0f, -3.0f);
-
-        if (GameEngine::Object* object = AddMeshObject(file.stem().string(), path, position))
+        if (GameEngine::Object* object = AddMeshObject(file.stem().string(), path, GetSpawnPosition()))
             m_SelectedObject = object;
     }
     else if (extension == ".scene")
@@ -632,6 +537,24 @@ void Sandbox3D::DrawHierarchyPanel()
                     m_SelectedObject = &m_Scene.CreateObject("Empty");
                 });
             }
+
+            if (ImGui::MenuItem("Create Cube"))
+            {
+                m_PendingActions.push_back([this]()
+                {
+                    if (GameEngine::Object* object = AddMeshObject("Cube", "cube", GetSpawnPosition()))
+                        m_SelectedObject = object;
+                });
+            }
+
+            if (ImGui::MenuItem("Create Sphere"))
+            {
+                m_PendingActions.push_back([this]()
+                {
+                    if (GameEngine::Object* object = AddMeshObject("Sphere", "sphere", GetSpawnPosition()))
+                        m_SelectedObject = object;
+                });
+            }
             ImGui::EndPopup();
         }
     }
@@ -741,8 +664,6 @@ void Sandbox3D::DestroyObjectRecursive(GameEngine::Object& object)
     }
 
     if (m_SelectedObject == &object) m_SelectedObject = nullptr;
-    if (m_Square == &object)         m_Square = nullptr;
-    if (m_Triangle == &object)       m_Triangle = nullptr;
 
     m_Scene.DestroyObject(object);
 }
@@ -927,20 +848,13 @@ void Sandbox3D::OnSceneReplaced()
 {
     m_SelectedObject = nullptr;
     m_PendingActions.clear();
-
-    m_Square = FindObjectByTag("Square");
-    m_Triangle = FindObjectByTag("Triangle");
 }
 
-GameEngine::Object* Sandbox3D::FindObjectByTag(const std::string& tag)
+// In front of the camera
+glm::vec3 Sandbox3D::GetSpawnPosition() const
 {
-    for (const auto& object : m_Scene.GetObjects())
-    {
-        if (object->tag == tag)
-            return object.get();
-    }
-
-    return nullptr;
+    return m_Camera->transform.GetGlobalPosition()
+        + m_Camera->transform.GetGlobalRotationQuaternion() * glm::vec3(0.0f, 0.0f, -3.0f);
 }
 
 void Sandbox3D::OnEvent(GameEngine::Event& event)
