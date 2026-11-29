@@ -29,6 +29,7 @@ private:
     void DrawHierarchyPanel();
     void DrawInspectorPanel();
     void DrawMeshPanel();
+    void DrawStatsPanel();
     void DrawLightPanel();
     void DrawMaterialInspector(GameEngine::Material& material);
     void DrawScriptsSection(GameEngine::Object& object);
@@ -70,6 +71,12 @@ private:
     GameEngine::Scene m_Scene;
 
     int m_MeshView = 2;
+
+    // Frame time is the time between frames, CPU is the time of OnUpdate, GPU is the time of drawing the scene
+    GameEngine::FrameStats m_FrameTime;
+    GameEngine::FrameStats m_CpuTime;
+    GameEngine::FrameStats m_GpuTime;
+    GameEngine::Ref<GameEngine::GpuTimer> m_GpuTimer;
 
     // Play mode, the scene is saved when it starts and restored when it stops
     enum class PlayRequest { None, Start, Stop };

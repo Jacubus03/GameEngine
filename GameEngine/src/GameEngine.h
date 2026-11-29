@@ -8,6 +8,7 @@
 #include "GameEngine/Core/Log.h"
 
 #include "GameEngine/Core/Timestep.h"
+#include "GameEngine/Core/FrameStats.h"
 
 #include "GameEngine/Core/Input.h"
 #include "GameEngine/Core/KeyCodes.h"
@@ -19,6 +20,7 @@
 #include "GameEngine/Renderer/AssetCache.h"
 #include "GameEngine/Renderer/Buffer.h"
 #include "GameEngine/Renderer/Framebuffer.h"
+#include "GameEngine/Renderer/GpuTimer.h"
 #include "GameEngine/Renderer/MeshData.h"
 #include "GameEngine/Renderer/Mesh.h"
 #include "GameEngine/Renderer/Material.h"

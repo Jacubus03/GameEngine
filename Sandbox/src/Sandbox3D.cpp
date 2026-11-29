@@ -3,12 +3,29 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 
 namespace
 {
+    void DrawTimeGraph(const char* name, const GameEngine::FrameStats& stats, bool showFPS)
+    {
+        if (showFPS)
+            ImGui::Text("%s: %.2f ms (%.0f FPS)", name, stats.GetAverage(), stats.GetFPS());
+        else
+            ImGui::Text("%s: %.2f ms", name, stats.GetAverage());
+
+        ImGui::TextDisabled("min %.2f   max %.2f", stats.GetMin(), stats.GetMax());
+
+        const auto samples = stats.GetSamples();
+
+        ImGui::PushID(name);
+        ImGui::PlotLines("##graph", samples.data(), (int)samples.size(), (int)stats.GetOffset(), nullptr, 0.0f, stats.GetMax() * 1.2f, ImVec2(0.0f, 50.0f));
+        ImGui::PopID();
+    }
+
     void DrawTransformInspector(GameEngine::Transform& transform)
     {
         // Position
@@ -42,6 +59,8 @@ void Sandbox3D::OnAttach()
     framebufferSpecification.Width = 1280;
     framebufferSpecification.Height = 720;
     m_Framebuffer = GameEngine::Framebuffer::Create(framebufferSpecification);
+
+    m_GpuTimer = GameEngine::GpuTimer::Create();
 
     // Camera
     m_Camera = GameEngine::Ref<GameEngine::Camera>(new GameEngine::PerspectiveCamera(45.0f, 16.0f / 9.0f, 0.1f, 100.0f));
@@ -84,6 +103,10 @@ void Sandbox3D::OnDetach()
 
 void Sandbox3D::OnUpdate(GameEngine::Timestep deltaTime)
 {
+    const auto cpuStart = std::chrono::steady_clock::now();
+
+    m_FrameTime.Add(deltaTime.GetMilliseconds());
+
     // Scene is replaced here, not while the panels are drawn
     if (!m_PendingSceneLoad.empty())
     {
@@ -133,6 +156,8 @@ void Sandbox3D::OnUpdate(GameEngine::Timestep deltaTime)
         m_Scene.OnUpdate(deltaTime);
 
     // Render
+    m_GpuTimer->Begin();
+
     if (!m_PlayerMode)
         m_Framebuffer->Bind();
 
@@ -142,6 +167,7 @@ void Sandbox3D::OnUpdate(GameEngine::Timestep deltaTime)
 
     GameEngine::RenderCommand::Clear();
 
+    GameEngine::Renderer::ResetStats();
     GameEngine::Renderer::BeginScene(m_Camera);
 
     auto meshShader = m_ShaderLibrary.Get(m_MeshView == 2 ? "BlinnPhong" : "MeshDebug");
@@ -184,6 +210,16 @@ void Sandbox3D::OnUpdate(GameEngine::Timestep deltaTime)
 
     if (!m_PlayerMode)
         m_Framebuffer->Unbind();
+
+    m_GpuTimer->End();
+
+    float gpuTime = 0.0f;
+
+    if (m_GpuTimer->GetResult(gpuTime))
+        m_GpuTime.Add(gpuTime);
+
+    const std::chrono::duration<float, std::milli> cpuTime = std::chrono::steady_clock::now() - cpuStart;
+    m_CpuTime.Add(cpuTime.count());
 }
 
 void Sandbox3D::OnImGuiRender()
@@ -196,6 +232,7 @@ void Sandbox3D::OnImGuiRender()
     DrawHierarchyPanel();
     DrawInspectorPanel();
     DrawMeshPanel();
+    DrawStatsPanel();
     DrawLightPanel();
     m_AssetBrowser.OnImGuiRender();
 }
@@ -335,6 +372,42 @@ void Sandbox3D::DrawMeshPanel()
             ImGui::Text("%s: %u vertices, %u triangles", object->GetName().c_str(), mesh->GetVertexCount(), mesh->GetTriangleCount());
         }
     }
+
+    ImGui::End();
+}
+
+void Sandbox3D::DrawStatsPanel()
+{
+    ImGui::Begin("Stats");
+
+    auto& window = GameEngine::Application::Get().GetWindow();
+
+    bool vsync = window.IsVSync();
+
+    if (ImGui::Checkbox("VSync", &vsync))
+        window.SetVSync(vsync);
+
+    ImGui::SameLine();
+
+    if (ImGui::Button("Reset"))
+    {
+        m_FrameTime.Reset();
+        m_CpuTime.Reset();
+        m_GpuTime.Reset();
+    }
+
+    ImGui::Separator();
+
+    DrawTimeGraph("Frame", m_FrameTime, true);
+    DrawTimeGraph("CPU", m_CpuTime, false);
+    DrawTimeGraph("GPU", m_GpuTime, false);
+
+    ImGui::Separator();
+
+    const auto& stats = GameEngine::Renderer::GetStats();
+    ImGui::Text("Draw calls: %u", stats.DrawCalls);
+    ImGui::Text("Vertices: %u", stats.Vertices);
+    ImGui::Text("Triangles: %u", stats.Triangles);
 
     ImGui::End();
 }
