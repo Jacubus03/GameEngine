@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -147,8 +148,25 @@ void Sandbox3D::OnUpdate(GameEngine::Timestep deltaTime)
         GameEngine::Application::Get().GetImGuiLayer().BlockEvents(false);
     }
 
+    // The benchmark ended or was canceled, the scene comes back
+    if (m_BenchmarkAppliedCase >= 0 && !m_Benchmark.IsRunning())
+        FinishBenchmark(m_Benchmark.IsFinished());
+
+    // Benchmark changes the scene before the frame is drawn
+    if (m_BenchmarkStartRequest)
+    {
+        m_BenchmarkStartRequest = false;
+        StartBenchmark();
+    }
+
+    if (m_Benchmark.IsRunning() && m_BenchmarkAppliedCase != (int)m_Benchmark.GetCaseIndex())
+    {
+        ApplyBenchmarkCase(*m_Benchmark.GetCurrentCase());
+        m_BenchmarkAppliedCase = (int)m_Benchmark.GetCaseIndex();
+    }
+
     // Update
-    if (m_SceneFocused)
+    if (m_SceneFocused && !m_Benchmark.IsRunning())
         m_CameraController->OnUpdate(deltaTime);
 
     // Scripts run only in play mode
@@ -214,12 +232,28 @@ void Sandbox3D::OnUpdate(GameEngine::Timestep deltaTime)
     m_GpuTimer->End();
 
     float gpuTime = 0.0f;
+    const bool hasGpuTime = m_GpuTimer->GetResult(gpuTime);
 
-    if (m_GpuTimer->GetResult(gpuTime))
+    if (hasGpuTime)
         m_GpuTime.Add(gpuTime);
 
     const std::chrono::duration<float, std::milli> cpuTime = std::chrono::steady_clock::now() - cpuStart;
     m_CpuTime.Add(cpuTime.count());
+
+    if (m_Benchmark.IsRunning())
+    {
+        const auto& stats = GameEngine::Renderer::GetStats();
+
+        BenchmarkSample sample;
+        sample.FrameMs = deltaTime.GetMilliseconds();
+        sample.CpuMs = cpuTime.count();
+        sample.HasGpu = hasGpuTime;
+        sample.GpuMs = gpuTime;
+        sample.DrawCalls = stats.DrawCalls;
+        sample.Triangles = stats.Triangles;
+
+        m_Benchmark.AddFrame(sample);
+    }
 }
 
 void Sandbox3D::OnImGuiRender()
@@ -408,6 +442,93 @@ void Sandbox3D::DrawStatsPanel()
     ImGui::Text("Draw calls: %u", stats.DrawCalls);
     ImGui::Text("Vertices: %u", stats.Vertices);
     ImGui::Text("Triangles: %u", stats.Triangles);
+
+    ImGui::Separator();
+
+    if (ImGui::CollapsingHeader("Benchmark"))
+    {
+        if (m_Benchmark.IsRunning())
+        {
+            const BenchmarkCase* current = m_Benchmark.GetCurrentCase();
+
+            if (current)
+                ImGui::Text("%s x %u", current->Mesh.c_str(), current->Objects);
+
+            ImGui::ProgressBar(m_Benchmark.GetProgress());
+
+            if (ImGui::Button("Cancel"))
+                m_Benchmark.Stop();
+        }
+        else
+        {
+            ImGui::BeginDisabled(m_Playing);
+
+            if (ImGui::Button("Run benchmark"))
+                m_BenchmarkStartRequest = true;
+
+            ImGui::EndDisabled();
+
+            ImGui::TextDisabled("Replaces the scene for a moment, VSync is turned off. Results go to benchmark.csv");
+        }
+
+        const auto& results = m_Benchmark.GetResults();
+
+        if (!results.empty() && ImGui::BeginTable("BenchmarkResults", 8, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit))
+        {
+            ImGui::TableSetupColumn("Mesh");
+            ImGui::TableSetupColumn("Objects");
+            ImGui::TableSetupColumn("Frame ms");
+            ImGui::TableSetupColumn("FPS");
+            ImGui::TableSetupColumn("CPU ms");
+            ImGui::TableSetupColumn("GPU ms");
+            ImGui::TableSetupColumn("Draws");
+            ImGui::TableSetupColumn("Triangles");
+            ImGui::TableHeadersRow();
+
+            for (const BenchmarkResult& r : results)
+            {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn(); ImGui::TextUnformatted(r.Mesh.c_str());
+                ImGui::TableNextColumn(); ImGui::Text("%u", r.Objects);
+                ImGui::TableNextColumn(); ImGui::Text("%.3f", r.FrameMs);
+                ImGui::TableNextColumn(); ImGui::Text("%.0f", r.GetFPS());
+                ImGui::TableNextColumn(); ImGui::Text("%.3f", r.CpuMs);
+                ImGui::TableNextColumn(); ImGui::Text("%.3f", r.GpuMs);
+                ImGui::TableNextColumn(); ImGui::Text("%u", r.DrawCalls);
+                ImGui::TableNextColumn(); ImGui::Text("%u", r.Triangles);
+            }
+
+            ImGui::EndTable();
+        }
+
+        ImGui::Separator();
+
+        if (ImGui::Button("Run event benchmark"))
+        {
+            m_EventResults = RunEventBenchmark({ 0, 1, 2, 4, 8, 16, 32, 64 });
+            SaveEventCsv("benchmark_events.csv", m_EventResults);
+        }
+
+        ImGui::TextDisabled("Cost of one event and of one OnUpdate for a number of layers, saved to benchmark_events.csv");
+
+        if (!m_EventResults.empty() && ImGui::BeginTable("EventResults", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit))
+        {
+            ImGui::TableSetupColumn("Layers");
+            ImGui::TableSetupColumn("Event ns");
+            ImGui::TableSetupColumn("OnUpdate ns");
+            ImGui::TableHeadersRow();
+
+            for (const EventBenchmarkResult& r : m_EventResults)
+            {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn(); ImGui::Text("%u", r.Layers);
+                ImGui::TableNextColumn(); ImGui::Text("%.1f", r.EventNs);
+                ImGui::TableNextColumn(); ImGui::Text("%.1f", r.UpdateNs);
+            }
+
+            ImGui::EndTable();
+        }
+    }
 
     ImGui::End();
 }
@@ -879,6 +1000,83 @@ void Sandbox3D::StopPlay()
 
     if (m_PlaySelectedIndex >= 0 && m_PlaySelectedIndex < (int)m_Scene.GetObjects().size())
         m_SelectedObject = m_Scene.GetObjects()[m_PlaySelectedIndex].get();
+}
+
+void Sandbox3D::StartBenchmark()
+{
+    if (m_Benchmark.IsRunning() || m_Playing || m_PlayerMode)
+        return;
+
+    m_BenchmarkSnapshot = GameEngine::SceneSerializer::Serialize(m_Scene, m_Camera.get());
+
+    // With VSync every frame would take the same time
+    auto& window = GameEngine::Application::Get().GetWindow();
+    m_BenchmarkVSync = window.IsVSync();
+    window.SetVSync(false);
+
+    m_BenchmarkAppliedCase = -1;
+    m_Benchmark.Start();
+}
+
+void Sandbox3D::FinishBenchmark(bool completed)
+{
+    GameEngine::Application::Get().GetWindow().SetVSync(m_BenchmarkVSync);
+    m_BenchmarkAppliedCase = -1;
+
+    if (!GameEngine::SceneSerializer::Deserialize(m_Scene, m_BenchmarkSnapshot, m_Camera.get()))
+        GE_LOG_ERROR("Could not restore the scene after the benchmark");
+
+    OnSceneReplaced();
+
+    if (!completed)
+    {
+        GE_LOG_WARN("Benchmark stopped");
+        return;
+    }
+
+    if (Benchmark::SaveCsv("benchmark.csv", m_Benchmark.GetResults()))
+        GE_LOG_INFO("Benchmark finished, results saved to benchmark.csv");
+    else
+        GE_LOG_ERROR("Could not save benchmark.csv");
+}
+
+// Objects in a grid in front of the camera, so all of them are visible
+void Sandbox3D::ApplyBenchmarkCase(const BenchmarkCase& benchmarkCase)
+{
+    GameEngine::Ref<GameEngine::Mesh> mesh = GameEngine::AssetCache::GetMesh(benchmarkCase.Mesh);
+
+    m_Scene.Clear();
+    OnSceneReplaced();
+
+    if (!mesh)
+    {
+        m_Benchmark.Stop();
+        return;
+    }
+
+    const uint32_t count = benchmarkCase.Objects;
+    const uint32_t columns = (uint32_t)std::ceil(std::sqrt(count * 16.0f / 9.0f));
+    const uint32_t rows = (count + columns - 1) / columns;
+    const float spacing = 1.1f;
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const float x = ((float)(i % columns) - (columns - 1) * 0.5f) * spacing;
+        const float y = ((float)(i / columns) - (rows - 1) * 0.5f) * spacing;
+
+        GameEngine::Object& object = m_Scene.CreateObject("Benchmark");
+        object.transform.SetPosition(glm::vec3(x, y, 0.0f));
+        object.meshRenderer = GameEngine::MeshRenderer{ mesh, GameEngine::Material{}, benchmarkCase.Mesh };
+    }
+
+    // The grid has to fit in a 16:9 view with a 45 degree field of view
+    const float halfWidth = columns * spacing * 0.5f;
+    const float halfHeight = rows * spacing * 0.5f;
+    const float tangent = std::tan(glm::radians(22.5f));
+    const float distance = std::max(halfHeight / tangent, halfWidth / (tangent * 16.0f / 9.0f)) + 2.0f;
+
+    m_Camera->transform.SetPosition(glm::vec3(0.0f, 0.0f, distance));
+    m_Camera->transform.SetRotation(glm::vec3(0.0f));
 }
 
 void Sandbox3D::SaveScene(const std::string& path)

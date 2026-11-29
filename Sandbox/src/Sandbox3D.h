@@ -3,6 +3,7 @@
 #include <GameEngine.h>
 
 #include "AssetBrowserPanel.h"
+#include "Benchmark.h"
 #include "ProjectBuilder.h"
 
 #include <functional>
@@ -37,6 +38,10 @@ private:
     void BuildGame();
     void StartPlay();
     void StopPlay();
+
+    void StartBenchmark();
+    void FinishBenchmark(bool completed);
+    void ApplyBenchmarkCase(const BenchmarkCase& benchmarkCase);
 
     void SaveScene(const std::string& path);
     void LoadScene(const std::string& path);
@@ -77,6 +82,17 @@ private:
     GameEngine::FrameStats m_CpuTime;
     GameEngine::FrameStats m_GpuTime;
     GameEngine::Ref<GameEngine::GpuTimer> m_GpuTimer;
+
+    // Benchmark, the scene is saved when it starts and restored when it ends
+    Benchmark m_Benchmark{ {
+        { "cube", 1 }, { "cube", 10 }, { "cube", 100 }, { "cube", 1000 }, { "cube", 5000 },
+        { "sphere", 1 }, { "sphere", 10 }, { "sphere", 100 }, { "sphere", 1000 }, { "sphere", 5000 }
+    } };
+    std::string m_BenchmarkSnapshot;
+    int m_BenchmarkAppliedCase = -1;
+    bool m_BenchmarkVSync = true;
+    bool m_BenchmarkStartRequest = false;
+    std::vector<EventBenchmarkResult> m_EventResults;
 
     // Play mode, the scene is saved when it starts and restored when it stops
     enum class PlayRequest { None, Start, Stop };
