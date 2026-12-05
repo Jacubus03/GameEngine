@@ -1,6 +1,6 @@
 GameEngineScene 1
-CameraPosition 0.532071531 2.15080762 3.15155959
-CameraRotation -22.008688 31.9989014 0.000105901308
+CameraPosition 1.19973195 2.78117347 3.99151754
+CameraRotation -26.3088627 29.5989799 9.10355666e-05
 LightPosition 1.25 15.5500002 4.69999981
 LightColor 1 1 1
 LightAmbient 0.26699999
@@ -11,7 +11,7 @@ Rotation 0 0 0
 Scale 10 0.100000001 10
 Mesh cube
 Material 1 1 1 0.127000004 89.4649963 1
-Texture Assets/Textures/Dirt_20-512x512.png
+Texture Assets/Textures/White.png
 Object
 Name torus
 Position 0 0.100000001 0
@@ -19,7 +19,6 @@ Rotation 0 0 0
 Scale 1 1 1
 Mesh Assets/Models/torus.obj
 Material 0.800000012 0.800000012 0.800000012 0.5 32 1
-Texture Assets/Textures/Stone_14-512x512.png
 Script Rotator
 ScriptData 45
 Object
@@ -29,4 +28,11 @@ Rotation 0 0 0
 Scale 1 1 1
 Mesh cube
 Material 0.800000012 0.800000012 0.800000012 0.5 32 1
-Texture Assets/Textures/Tile_06-512x512.png
+Texture Assets/Textures/White.png
+Object
+Name VSyncToggle
+Position 0 0 0
+Rotation 0 0 0
+Scale 1 1 1
+Script VSyncToggle
+ScriptData 86 1
